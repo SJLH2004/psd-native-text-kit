@@ -1,0 +1,67 @@
+{
+  "project_dir": "./project",
+  "font_song": "SimSun",
+  "font_title": "STZhongsong",
+  "song_ttf": "C:/Windows/Fonts/simsun.ttc",
+  "title_ttf": "C:/Windows/Fonts/STZHONGS.TTF",
+  "posters": [
+    {
+      "id": 1,
+      "source_psd": "layered_1.psd",
+      "group_index": 0,
+      "base_psd": "base_1.psd",
+      "jsx": "text_layers_1.jsx",
+      "jsx_calibrated": "text_layers_1_calibrated.jsx",
+      "final_psd": "layered_1_editable_text_final.psd",
+      "texts": [
+        {
+          "idx": 2,
+          "text": "示例标题",
+          "font": "title",
+          "size": 44,
+          "x": 186,
+          "y": 65,
+          "color": [52, 31, 21],
+          "split": "x:118",
+          "name": "text_02_title"
+        },
+        {
+          "idx": 3,
+          "text": "示例副标题",
+          "font": "song",
+          "size": 39,
+          "x": 74,
+          "y": 171,
+          "color": [37, 24, 21],
+          "name": "text_03_subtitle"
+        },
+        {
+          "idx": 6,
+          "text": "示例标注",
+          "font": "song",
+          "size": 26,
+          "x": 557,
+          "y": 299,
+          "color": [166, 127, 40],
+          "name": "text_06_label"
+        },
+        {
+          "idx": 19,
+          "text": "多行文本示例\r第二行",
+          "font": "song",
+          "size": 24,
+          "x": 379,
+          "y": 1457,
+          "color": [35, 24, 22],
+          "name": "text_19_multiline"
+        }
+      ],
+      "mixed_bbox": {
+        "6": [557, 299, 735, 322]
+      },
+      "vertical": [],
+      "size_override": {},
+      "pos_override": {}
+    }
+  ]
+}
