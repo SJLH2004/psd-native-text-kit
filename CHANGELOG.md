@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.1.0 — 2026-12-08
+
+- **新增工作流 B：框线拆分。** 一个糊在一起的像素层（分隔线 / 卡框 / 角标），拆成每个元素
+  独立的可编辑图层，新层插回原堆叠位置，原层改名为 `原层_xxx_已隐藏` 留底。
+  - `scripts/split_frames.py` —— OpenCV 检测直线 / 直角框 / 圆点 / 碎片，过滤粗结构避免把
+    插画与印章切碎，产出 `plan.json` + 净底与碎片 PNG。
+  - `scripts/frames_to_jsx.py` —— `plan.json` → 组装 JSX（选区填充层 + 像素碎片层 + 原层备份 + 净底）。
+  - `scripts/ps_jsx_run.py` —— 通过 COM 在运行中的 Photoshop 执行任意 JSX（默认超时 600s）。
+  - `scripts/flat_compare.py` —— 两份 PSD 各自展平导出，逐像素比对验收。
+- **新增 `references/graphics_split.md`** —— 检测与分类、`plan.json` 结构、混合方案（为什么
+  不用 AM 形状层：PS 24.2 上实测 8800「建立:当前不可用」）、参数台账、验收阈值。
+- **铁律从 18 条扩到 28 条**（新增图层索引漂移、AM 形状层不可用、净底对齐、`cv2.inpaint`
+  对 alpha 层的陷阱等）。
+- `SKILL.md` 重构为两条并列工作流（A 文字可编辑 / B 框线拆分）+ 交付惯例（带层索引的图层命名）。
+- `references/case_sujsha.md` 更名并重写为 `references/case_study.md`（匿名化，含工作流 B 的实战数据）。
+- 新增 `assets/frames_specs_template.json`、`requirements.txt`（psd-tools / numpy / Pillow /
+  opencv-python / pywin32）。
+- `selftest.py` 扩到 8 项：新增工作流 B 模板结构、依赖清单检查；铁律门槛提高到 20 条。
+
 ## v1.0.0 — 2026-12-07
 
 首次公开。

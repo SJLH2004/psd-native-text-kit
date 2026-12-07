@@ -70,7 +70,7 @@ def suite():
                 with open(os.path.join(SCRIPTS, name), encoding="utf-8") as fh:
                     compile(fh.read(), name, "exec")
                 n += 1
-        require(n >= 3, "脚本数量异常: %d" % n)
+        require(n >= 6, "脚本数量异常: %d" % n)
         print("        %d 个脚本编译通过" % n)
 
     def t_minimal_encoding():
@@ -115,12 +115,31 @@ def suite():
         print("        模板含 %d 张海报 / %d 条文字规格"
               % (len(spec["posters"]), len(poster["texts"])))
 
+    def t_frames_spec():
+        path = os.path.join(ROOT, "assets", "frames_specs_template.json")
+        with open(path, encoding="utf-8") as fh:
+            spec = json.load(fh)
+        for key in ("psd", "out", "layer_index", "params", "naming"):
+            require(key in spec, "frames 模板缺 %s" % key)
+        require(isinstance(spec["layer_index"], list) and spec["layer_index"],
+                "frames 模板的 layer_index 应为非空列表")
+        require("backup" in spec["naming"], "frames 模板缺 naming.backup")
+        print("        frames 模板：%d 个层，%d 个参数"
+              % (len(spec["layer_index"]), len(spec["params"])))
+
+    def t_requirements():
+        path = os.path.join(ROOT, "requirements.txt")
+        require(os.path.isfile(path), "缺 requirements.txt")
+        text = open(path, encoding="utf-8").read().lower()
+        for dep in ("psd-tools", "numpy", "pillow", "opencv-python", "pywin32"):
+            require(dep in text, "requirements.txt 缺 %s" % dep)
+
     def t_pitfalls():
         path = os.path.join(ROOT, "references", "pitfalls.md")
         text = open(path, encoding="utf-8").read()
         # 铁律以 "**N. 标题。**" 的形式书写
         numbered = [ln for ln in text.splitlines() if re.match(r"^\*\*\d+[\.、]", ln.strip())]
-        require(len(numbered) >= 15, "铁律条数不足: %d" % len(numbered))
+        require(len(numbered) >= 20, "铁律条数不足: %d" % len(numbered))
         for marker in ("position", "bounds", "8177", "BOM"):
             require(marker.lower() in text.lower(), "铁律清单缺关键条目: %s" % marker)
         print("        %d 条铁律" % len(numbered))
@@ -148,7 +167,9 @@ def suite():
     check("脚本编译", t_compile)
     check("minimal.jsx 编码（BOM + CRLF）", t_minimal_encoding)
     check("emit_jsx 写读校验闭环", t_emit_roundtrip)
-    check("specs 模板结构", t_spec_schema)
+    check("工作流 A 规格模板", t_spec_schema)
+    check("工作流 B 配置模板", t_frames_spec)
+    check("依赖清单", t_requirements)
     check("铁律清单完整", t_pitfalls)
     check("无个人路径 / 身份信息", t_no_personal)
 

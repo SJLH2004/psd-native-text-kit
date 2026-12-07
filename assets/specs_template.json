@@ -1,5 +1,5 @@
 {
-  "project_dir": "./project",
+  "project_dir": "D:/work/你的项目目录",
   "font_song": "SimSun",
   "font_title": "STZhongsong",
   "song_ttf": "C:/Windows/Fonts/simsun.ttc",
@@ -7,12 +7,12 @@
   "posters": [
     {
       "id": 1,
-      "source_psd": "layered_1.psd",
+      "source_psd": "源_1.psd",
       "group_index": 0,
-      "base_psd": "base_1.psd",
-      "jsx": "text_layers_1.jsx",
-      "jsx_calibrated": "text_layers_1_calibrated.jsx",
-      "final_psd": "layered_1_editable_text_final.psd",
+      "base_psd": "基底_1.psd",
+      "jsx": "生成文字层_1.jsx",
+      "jsx_calibrated": "生成文字层_1_校正.jsx",
+      "final_psd": "成品_1_可编辑文字_位置校正.psd",
       "texts": [
         {
           "idx": 2,
@@ -23,44 +23,55 @@
           "y": 65,
           "color": [52, 31, 21],
           "split": "x:118",
-          "name": "text_02_title"
+          "name": "文本_02_示例标题"
         },
         {
           "idx": 3,
-          "text": "示例副标题",
+          "text": "副标题示例",
           "font": "song",
           "size": 39,
           "x": 74,
           "y": 171,
-          "color": [37, 24, 21],
-          "name": "text_03_subtitle"
+          "color": [37, 24, 21]
         },
         {
           "idx": 6,
-          "text": "示例标注",
+          "text": "标注文字示例",
           "font": "song",
           "size": 26,
-          "x": 557,
-          "y": 299,
+          "x": 146,
+          "y": 298,
           "color": [166, 127, 40],
-          "name": "text_06_label"
+          "name": "文本_06_标注"
+        },
+        {
+          "idx": 13,
+          "text": "竖排标注示例",
+          "font": "song",
+          "size": 24,
+          "x": 1153,
+          "y": 661,
+          "color": [161, 113, 45],
+          "name": "文本_13_竖排标注"
         },
         {
           "idx": 19,
-          "text": "多行文本示例\r第二行",
+          "text": "第一行\r第二行说明",
           "font": "song",
           "size": 24,
           "x": 379,
           "y": 1457,
-          "color": [35, 24, 22],
-          "name": "text_19_multiline"
+          "color": [35, 24, 22]
         }
       ],
       "mixed_bbox": {
-        "6": [557, 299, 735, 322]
+        "6": [557, 299, 735, 322],
+        "13": [1153, 661, 1178, 808]
       },
-      "vertical": [],
-      "size_override": {},
+      "vertical": [13],
+      "size_override": {
+        "6": 26
+      },
       "pos_override": {}
     }
   ]

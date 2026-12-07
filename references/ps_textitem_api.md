@@ -11,7 +11,7 @@
 | 新建层 | `var lay = doc.artLayers.add();` | `lay = doc.ArtLayers.Add()` | |
 | 转文字层 | `lay.kind = LayerKind.TEXT;` | `lay.Kind = 2` | 必须在 add 之后，否则 8177 |
 | 图层名 | `lay.name = "文本_01";` | `lay.Name = "文本_01"` | |
-| 文本内容 | `ti.contents = "素纱襌衣";` | `ti.Contents = "..."` | 换行用 `\r`，不用 `\n` |
+| 文本内容 | `ti.contents = "示例标题";` | `ti.Contents = "..."` | 换行用 `\r`，不用 `\n` |
 | 字体 | `ti.font = "STZhongsong";` | `ti.Font = "STZhongsong"` | PostScript 名，非显示名 |
 | 字号 | `ti.size = 44;`（点） | `ti.Size = 44.0` | 72dpi 下 = px |
 | 位置 | `ti.position = [186, 65];` | `ti.Position = (186.0, 65.0)` | **基线附近**，见第 2 节 |
@@ -27,7 +27,7 @@ COM 里 `TextItem.Leading` 在「自动行距」时读取会抛 `文本设置为
 
 ## 2. position → bounds 实测映射（横排，72dpi）
 
-对本项目 24 个横排文字层实测（`position` 为我们设定的值，`bounds` 为 PS 返回）：
+对 24 个横排文字层样本实测（`position` 为设定值，`bounds` 为 PS 返回）：
 
 | 字体 | size | position.y | bounds.top | Δ = pos − top | Δ/size | bounds.left − position.x |
 |---|---|---|---|---|---|---|
@@ -45,6 +45,7 @@ COM 里 `TextItem.Leading` 在「自动行距」时读取会抛 `文本设置为
 | SimSun | 22 | 1523 | 1504 | 19 | 0.86 | +1 |
 
 **经验公式（横排）**
+
 ```
 bounds.top    ≈ position.y − 0.82 × size
 bounds.left   ≈ position.x + 1          （字号很大时 +2~3）
@@ -52,7 +53,7 @@ bounds.bottom ≈ position.y + 0.1 × size
 bounds.width  ≈ textlength(size)        （字体相关，勿硬算）
 ```
 
-**结论**：`position` 落在**基线略上方**，不是墨迹左上角。把原稿墨迹框的 `top` 直接赋给 `position.y`，文字会整体上移约 `0.82 × size`（44pt → 约 36px，94pt → 约 77px）。
+**结论**：`position` 落在**基线略上方**，不是墨迹左上角。把原稿墨迹框的 `top` 直接赋给 `position.y`，文字会整体上移约 `0.82 × size`（44pt → 约 36px，94pt → 约 77px）。公式只用于估初值，定位必须走第 4 节的实测反算。
 
 ## 3. 竖排（direction = 2）映射
 
@@ -61,12 +62,14 @@ bounds.width  ≈ textlength(size)        （字体相关，勿硬算）
 | SimSun | 24 | (1060, 385) | (1049, 386, 1071, 529) | 宽 22、高 143；`left ≈ pos.x − size/2`，`top ≈ pos.y + 1` |
 
 **经验公式（竖排）**
+
 ```
 bounds.left ≈ position.x − size / 2
 bounds.top  ≈ position.y + 1
 bounds.width ≈ size × 0.9
 bounds.height ≈ 字数 × size × 1.0（含数字旋转）
 ```
+
 竖排锚点是**顶部中间**，与横排完全不同。校正竖排时：按 `target_height / bounds.height` 反推字号，按 `target_left − bounds.left` 算 delta。
 
 ## 4. 校正算法（唯一推荐）
@@ -90,16 +93,16 @@ bounds.height ≈ 字数 × size × 1.0（含数字旋转）
 
 ## 5. 导出与验证的坑
 
-- `doc.SaveAs("xxx.jpg")` **沿用 PSD 格式**，实际生成 `xxx.jpg` 名字的 PSD（或按扩展名忽略）。要得到位图：
+- `doc.SaveAs("xxx.jpg")` **沿用 PSD 格式**，实际生成 `xxx.jpg` 名字的 PSD（扩展名不决定格式）。要得到位图：
   ```
   d2 = doc.Duplicate(); d2.Flatten(); d2.SaveAs("preview.psd"); d2.Close(2)
   PSDImage.open("preview.psd").composite().convert("RGB").save("preview.png")
   ```
 - **不要**用 psd-tools 对含原生文字层的 PSD 做 `composite()` 来验收文字位置：文字常被忽略或按轮廓近似，结果不可信。
-- 逐像素比对基准（本项目通过值）：与原稿展平图比，平均差 < 2，差值 > 40 的像素占比 0。若差异集中在文字区域，先怀疑字体替换与混排大小，而非坐标。
-- 原稿位图文字含混排大小（如「49 克·整件仅重」数字远大于汉字），单一文字层无法复刻；位置对齐后仍会有视觉差异，验收时以「墨迹框左上角」为准，不要求字形逐像素相同。
+- 逐像素比对基准（实测通过值）：与原稿展平图比，平均差 < 2，差值 > 40 的像素占比 0。若差异集中在文字区域，先怀疑字体替换与混排大小，而非坐标。
+- 原稿位图文字常含混排大小（数字字号远大于汉字），单一文字层无法复刻；位置对齐后仍会有视觉差异，验收时以「墨迹框左上角」为准，不要求字形逐像素相同。
 
-## 6. 常用字体 PostScript 名（本机 Windows）
+## 6. 常用字体 PostScript 名（Windows）
 
 | 显示名 | PostScript 名 | 文件 |
 |---|---|---|

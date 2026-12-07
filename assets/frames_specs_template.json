@@ -1,0 +1,23 @@
+{
+  "_说明": "工作流 B 配置模板。psd / out 可为相对路径（相对本文件所在目录）。layer_index 用顶层图层的 psd-tools 下标（自下而上），脚本内部换算成 PS 的 doc.layers 序。",
+  "psd": "海报.psd",
+  "out": "_split",
+  "layer_index": [7, 9],
+  "params": {
+    "min_area": 70,
+    "min_extent": 14,
+    "min_contrast": 16,
+    "panel_strength": 14,
+    "border_band": 0.55,
+    "thick_kernel": 9,
+    "frag_dilate": 1
+  },
+  "naming": {
+    "line": "线_{layer}_{seq}",
+    "rect": "框_{layer}_{seq}",
+    "ellipse": "点_{layer}_{seq}",
+    "frag": "碎片_{layer}_{seq}",
+    "backup": "原层_{layer}_已隐藏"
+  },
+  "fill_card": true
+}
