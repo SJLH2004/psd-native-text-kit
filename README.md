@@ -1,6 +1,7 @@
 # psd-native-text-kit
 
 [![CI](https://github.com/SJLH2004/psd-native-text-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/SJLH2004/psd-native-text-kit/actions/workflows/ci.yml)
+![CI coverage](https://img.shields.io/badge/CI-Linux%20%2B%20Windows-informational)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Photoshop](https://img.shields.io/badge/Photoshop-2023-31A8FF)
