@@ -189,6 +189,12 @@ python selftest.py
 不需要 Photoshop：脚本编译、JSX 编码、`emit_jsx` 写读闭环、两套 specs schema、铁律条数、
 依赖清单、个人路径扫描。
 
+## 媒体 / 字体依赖
+
+- 仓库**不包含**任何字体、图片、模型或音频素材
+- 示例字体为 Windows 系统字体（宋体 SimSun / 华文中宋 STZhongsong / 楷体 KaiTi / 黑体 SimHei），随系统授权、**不可再分发**
+- 运行时依赖见 `requirements.txt`（psd-tools / numpy / Pillow / opencv-python / pywin32）；Photoshop 为商业软件，需自备授权
+
 ## 许可
 
 MIT — 见 [LICENSE](LICENSE)。
