@@ -1,7 +1,6 @@
 ---
 name: psd-native-text-kit
 description: 把分层 PSD 里烘焙成像素的位图文字转成 Photoshop 原生可编辑文字层，并把糊在一起的框线/角标拆成独立图层（COM 实测校正 + PS 展平验收）。触发词：PSD 文字可编辑、文字层需要转换、8177、文字偏移/尾翼、框线拆层、卡片框单独挪位。
-agent_created: true
 ---
 
 # psd-native-text-kit
@@ -13,10 +12,11 @@ agent_created: true
 | A. 文字可编辑 | 位图文字 | PS 原生 `T` 层，双击改字 |
 | B. 框线可编辑 | 框、线、角标、箭头 | 每元素一层独立栅格层 |
 
-## 两条铁律
+## 三条铁律
 
 1. **只有 PS 自己创建的图层才算数**：手工拼 `TySh` / `EngineData` / `FontSet` 写回 PSD → PS 提示「需要转换文字图层」并重排。文字层必须用 JSX `artLayers.add()` + `kind = LayerKind.TEXT` 创建（顺序反了报 8177）。
 2. **坐标只认 COM 实测**：读 `ArtLayer.bounds` / `TextItem.position` 反算偏移。PIL 字体模拟、OCR 重心、`getbbox()` 推算都不可信。
+3. **弧形/竖排文本必须是「整段一个」原生文字层，严禁拆成单字层**：竖排用直排文字（`ti.direction = 2` / `Direction.VERTICAL`）；弧形用 Photoshop 原生「文字变形 Warp Text」（`warpStyle` / `warpBend`）或「沿路径文字」。禁止把一段话按字拆成几十个独立文字层去"摆"弧线或竖排——那不是真可编辑，改一个字要动几十层、字距一改就乱，验收直接判失败（见 `references/pitfalls.md` 铁律 29）。
 
 ## 工作流 A：文字可编辑（五步）
 
@@ -39,14 +39,14 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd
 
 ## 验收要点
 
-无「需要转换文字图层」提示；文字层显示 `T`；左上角误差 ≤2px；竖排 `direction = 2`；基底无残留文字像素层。
+无「需要转换文字图层」提示；文字层显示 `T`；左上角误差 ≤2px；竖排 `direction = 2`；基底无残留文字像素层；弧形/竖排文本必须是**整段一个**文字层（不是单字层）。
 **做不到**：恢复原字体名、混排字号 100% 还原、矢量改描边粗细、无 Photoshop/pywin32 运行。
 
 ## 读什么（按需）
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/pitfalls.md` | **动手前必读**：28 条实测铁律 |
+| `references/pitfalls.md` | **动手前必读**：29 条实测铁律 |
 | `references/workflow.md` | 工作流 A 端到端 + specs schema |
 | `references/graphics_split.md` | 工作流 B 检测/plan/验收 |
 | `references/ps_textitem_api.md` | JSX/COM API 对照 + position↔bounds 映射 + 字号反推 |

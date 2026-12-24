@@ -40,7 +40,7 @@ structure so artwork and stamps are not shredded) → emit a `plan.json` → ass
 rebuilds each element as its own raster layer at the **original stacking position**, hiding the
 source layer as a backup → verify pixel-by-pixel against the original.
 
-28 hard-won rules live in `references/pitfalls.md`. The self-test runs **without Photoshop**:
+29 hard-won rules live in `references/pitfalls.md`. The self-test runs **without Photoshop**:
 it compiles the scripts, validates the JSX encoder round-trip (BOM/CRLF/escaping), checks both
 spec schemas, counts the pitfalls, and scans for personal paths.
 
@@ -153,7 +153,7 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd       # 逐�
 
 | 文件 | 用途 |
 |---|---|
-| `references/pitfalls.md` | **必读**：28 条铁律（position↔bounds、8177、BOM、split 偏移、混合层、字号反推、验证真值、图层索引漂移、AM 形状层不可用、净底对齐、inpaint 陷阱等） |
+| `references/pitfalls.md` | **必读**：29 条铁律（position↔bounds、8177、BOM、split 偏移、混合层、字号反推、验证真值、图层索引漂移、AM 形状层不可用、净底对齐、inpaint 陷阱、弧形/竖排文本整段一个文字层等） |
 | `references/workflow.md` | 工作流 A 端到端 + `specs.json` 完整 schema + 命令序列 |
 | `references/graphics_split.md` | 工作流 B：检测分类、plan.json 结构、混合方案、验收标准 |
 | `references/ps_textitem_api.md` | JSX / COM API 对照 + position→bounds 实测映射表 + 字号反推公式 |
