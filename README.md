@@ -94,6 +94,9 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd
 1. **建规格** — 复制 `assets/specs_template.json`，填 `project_dir`、每张海报的 `source_psd`、
    文字清单（`idx` / `text` / `font` / `split` / `size` / `color`）、`mixed_bbox`（线+文字混合层）、
    `vertical`（竖排层号）。字段含义见 `references/workflow.md`。
+   - 图形抠不干净、或只求「除字体外与原稿一致」时，填 `orig_png`（**整幅原稿打底**：以原始成品 PNG 整幅为唯一像素底层，文字层按标定坐标叠加）。
+   - 卡片底 / 祥云 / 枝桠等**图文混合层**想整层留像素、只擦掉原文字，把层号写进 `keep_pixel`（按亮度阈值 130 擦除深色文字像素、周围底色中值回填并柔化）。
+   - `size_override` 既给初版字号，也在 COM 校正阶段**锁定字号**（跳过按墨迹宽度重算）。
 2. **生成基底 + 初版 JSX** — `python scripts/build_base_and_jsx.py --specs specs.json`。
 3. **COM 实测校正** — `python scripts/calibrate_positions.py --specs specs.json`：逐层建文字、
    读真实 `bounds`、反算 delta 回写 `position`，按目标墨迹宽度纠字号、按 `vertical` 设 `direction = 2`。
@@ -163,8 +166,8 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd       # 逐�
 
 | 文件 | 用途 |
 |---|---|
-| `scripts/build_base_and_jsx.py` | 分层 PSD → 基底 PSD + 初版 JSX |
-| `scripts/calibrate_positions.py` | COM 实测逐层校正位置/字号/方向 |
+| `scripts/build_base_and_jsx.py` | 分层 PSD → 基底 PSD + 初版 JSX（支持 `orig_png` 整幅原稿打底、`keep_pixel` 图文混合层擦字留图） |
+| `scripts/calibrate_positions.py` | COM 实测逐层校正位置/字号/方向（`size_override` 命中即锁定字号） |
 | `scripts/emit_jsx.py` | JSX 编码/换行/转义校验与规范化 |
 | `scripts/verify_render.py` | PS 展平导出预览 + 原稿比对 |
 | `scripts/split_frames.py` | 框线检测与切分，产出 plan.json + 净底/碎片 PNG |

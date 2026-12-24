@@ -13,6 +13,8 @@
       "jsx": "生成文字层_1.jsx",
       "jsx_calibrated": "生成文字层_1_校正.jsx",
       "final_psd": "成品_1_可编辑文字_位置校正.psd",
+      "orig_png": "",
+      "keep_pixel": [],
       "texts": [
         {
           "idx": 2,

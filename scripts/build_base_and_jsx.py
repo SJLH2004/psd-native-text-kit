@@ -11,7 +11,7 @@
 """
 import os, sys, json, struct, argparse
 import numpy as np
-from PIL import Image, ImageFont, ImageDraw
+from PIL import Image, ImageFont, ImageDraw, ImageFilter
 from psd_tools import PSDImage
 from psd_tools.constants import Tag
 from psd_tools.psd.tagged_blocks import TaggedBlock
@@ -76,6 +76,34 @@ def fit_font_size(im, text, is_title, cfg, cap=120):
     return max(12, min(cap, sz))
 
 
+def erase_text_pixels(im, lum_thresh=130):
+    """擦除层内较深的原文字像素：保留卡片底/祥云/枝桠/衬底/小印与浅色插画，
+    文字用周围底色中值填充并膨胀包裹笔画边缘、轻微柔化，避免与叠加的原生文字层叠字。
+    阈值刻意保守：图文混杂层里的浅色步骤小图/装饰不被误擦。"""
+    arr = np.asarray(im.convert("RGBA")).astype(np.float32)
+    a = arr[..., 3]
+    lum = arr[..., :3].mean(axis=2)
+    text_mask = (a > 120) & (lum < lum_thresh)
+    if text_mask.sum() == 0:
+        return im
+    # 周围非文字像素作为底色样本
+    bg_mask = a > 120
+    bg_mask[text_mask] = False
+    if bg_mask.sum() == 0:
+        return im
+    bg_color = np.median(arr[bg_mask][:, :3], axis=0)
+    # 掩码膨胀 1px，包住笔画边缘的抗锯齿像素
+    mask_img = Image.fromarray((text_mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+    text_mask = np.asarray(mask_img) > 120
+    out = arr.copy()
+    out[text_mask, :3] = bg_color
+    # 对擦除区域做轻微柔化，避免硬边
+    fill = Image.fromarray(out[..., :3].astype(np.uint8))
+    fill = fill.filter(ImageFilter.GaussianBlur(1.2))
+    out[..., :3] = np.asarray(fill).astype(np.float32)
+    return Image.fromarray(out.astype(np.uint8), "RGBA")
+
+
 def split_layer(im, split):
     """返回 (图形保留部分, 文字子图, 文字子图原点偏移 dx, dy)。"""
     if not split:
@@ -102,7 +130,45 @@ def build_poster(cfg, poster):
     vertical = set(int(v) for v in poster.get('vertical', []))
     size_override = {int(k): v for k, v in poster.get('size_override', {}).items()}
     pos_override = {int(k): tuple(v) for k, v in poster.get('pos_override', {}).items()}
+    # keep_pixel: 这些"图文混合层"整层像素保留进基底（卡片底/祥云/枝桠/衬底/小印），
+    # 文字部分仍由原生文字层叠加；不再把整层从基底剔除。
+    keep_pixel = set(int(v) for v in poster.get('keep_pixel', []))
     font_of = lambda k: cfg['font_title'] if k == 'title' else (cfg['font_song'] if k == 'song' else k)
+
+    # 整幅打底：以原始成品 PNG 整幅作为唯一底图层（背景满月/天幕/卡片/插画全保留），
+    # 文字层按标定坐标叠加。除字体外画面与原稿一致。
+    orig_png = poster.get('orig_png')
+    if orig_png:
+        orig_path = os.path.join(cfg['project_dir'], orig_png)
+        orig = Image.open(orig_path).convert('RGB')
+        if orig.size != S:
+            orig = orig.resize(S, Image.LANCZOS)
+        canv = Image.new('RGBA', S, (255, 255, 255, 255))
+        canv.paste(orig, (0, 0))
+        bl = out.create_pixel_layer(canv, name='背景_整幅原稿')
+        set_name(bl, '背景_整幅原稿')
+        specs = []
+        for i, t in tmap.items():
+            text = t['text']
+            is_title = (t.get('font') == 'title')
+            # 初值坐标取源分层 PSD 对应图层的 left/top（COM 校正会再按墨迹框精标）
+            src_layer = grp[i]
+            ix, iy = src_layer.left, src_layer.top
+            r, g, b = t.get('color') or dominant_color(Image.new('RGBA', S, (0, 0, 0, 0)))
+            size = size_override.get(i, t.get('size') or 34)
+            name = t.get('name') or ('文本_%02d_%s' % (i, text[:8].replace('\r', '')))
+            specs.append(dict(n=name, t=text, f=font_of(t.get('font', 'song')),
+                              s=int(size), x=int(ix), y=int(iy),
+                              r=int(r), g=int(g), b=int(b),
+                              d=2 if i in vertical else 1))
+        base_path = os.path.join(cfg['project_dir'], poster['base_psd'])
+        out.save(base_path, encoding='utf-8')
+        jsx_path = os.path.join(cfg['project_dir'], poster['jsx'])
+        write_jsx_file(jsx_path, specs,
+                       comment='海报%s 整幅原稿打底（位置未校正，需跑 calibrate_positions.py）' % poster['id'])
+        print('海报%s: 基底 %s (%d 层, 整幅原稿), 初版 JSX %s (%d 文字层)' %
+              (poster['id'], poster['base_psd'], len(out), poster['jsx'], len(specs)))
+        return specs
 
     specs = []
     for i, layer in enumerate(grp):
@@ -113,7 +179,14 @@ def build_poster(cfg, poster):
             is_title = (t.get('font') == 'title')
             graphic, textim, dx, dy = split_layer(im, t.get('split'))
             base_x, base_y = layer.left + dx, layer.top + dy
-            if graphic is not None:
+            if i in keep_pixel:
+                # 整层图形像素保留（卡片底/祥云/枝桠/衬底），擦除原文字像素，原生文字层叠加其上
+                erased = erase_text_pixels(im)
+                canv = Image.new('RGBA', S, (0, 0, 0, 0))
+                canv.paste(erased, (layer.left, layer.top))
+                gl = out.create_pixel_layer(canv, name=f'图形_{i:02d}')
+                set_name(gl, f'图形_{i:02d}')
+            elif graphic is not None:
                 canv = Image.new('RGBA', S, (0, 0, 0, 0))
                 canv.paste(graphic, (layer.left, layer.top))
                 gl = out.create_pixel_layer(canv, name=f'图形_{i:02d}')

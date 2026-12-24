@@ -78,6 +78,7 @@ def calibrate(app, cfg, poster):
     grp = group_of(cfg, poster)
     mapping = idx_of(poster, specs)
     vertical = set(int(v) for v in poster.get('vertical', []))
+    locked = {int(k): v for k, v in poster.get('size_override', {}).items()}
     doc, opened_here = get_doc(app, cfg, poster)
     clear_text_layers(doc)   # 防在已有文字层的文档上重复运行导致叠加
 
@@ -102,9 +103,12 @@ def calibrate(app, cfg, poster):
         tw, th = tx1 - tx0 + 1, ty1 - ty0 + 1
         b = lay.bounds
         bw, bh = b[2] - b[0], b[3] - b[1]
-        scale = (th / max(bh, 1)) if idx in vertical else (tw / max(bw, 1))
-        if scale > 1.15 or scale < 0.85:
-            ti.size = float(max(12, min(120, round(float(s['s']) * scale))))
+        if idx in locked:
+            ti.size = float(locked[idx])
+        else:
+            scale = (th / max(bh, 1)) if idx in vertical else (tw / max(bw, 1))
+            if scale > 1.15 or scale < 0.85:
+                ti.size = float(max(12, min(120, round(float(s['s']) * scale))))
         b = lay.bounds                       # 改字号后必须重读
         pos = ti.position
         ti.position = (float(pos[0]) + tx0 - b[0], float(pos[1]) + ty0 - b[1])

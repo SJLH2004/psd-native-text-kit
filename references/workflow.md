@@ -47,6 +47,8 @@ for i,l in enumerate(p[0]):
       "jsx": "生成文字层_1.jsx",            // 输出：初版脚本
       "jsx_calibrated": "生成文字层_1_校正.jsx",
       "final_psd": "成品_1_可编辑文字_位置校正.psd",
+      "orig_png": "原稿.png",                // 可选：整幅原稿打底模式（见下）
+      "keep_pixel": [5, 9],                 // 可选：图文混合层整层留像素、只擦原文字
       "texts": [
         {
           "idx": 2,                         // 源 PSD 组内的层号（必需）
@@ -63,7 +65,7 @@ for i,l in enumerate(p[0]):
         "6":  [557, 299, 735, 322]
       },
       "vertical": [13],                   // 可选：需竖排的层号
-      "size_override": { "6": 26 },       // 可选：强制字号（短标签测量失真时）
+      "size_override": { "6": 26 },       // 可选：锁定字号（初版即用，校正阶段不再重算）
       "pos_override":  { "13": [1060, 385] }  // 可选：强制初版坐标
     }
   ]
@@ -76,6 +78,9 @@ for i,l in enumerate(p[0]):
 - `color` 省略时用 `dominant_color()`：取 alpha>160 像素中亮度较低 60% 的中位数。
 - `split` 支持 `x:值` / `y:值`；被切掉的图形部分会保留为 `图形_NN` 层。
 - `mixed_bbox` 的键是层号**字符串**，值是 `[left, top, right, bottom]`（文档像素坐标，含端点）。
+- `orig_png`（可选，整幅原稿打底模式）：以**原始成品 PNG 整幅**作为唯一像素底层（背景 / 卡片 / 插画 / 装饰全部保留），文字层只按标定坐标叠加。`build_base_and_jsx.py` 命中 `orig_png` 后不再逐层从源 PSD 抠图形，初值坐标取源分层 PSD 对应层的 `left/top`，字号初值取 `size_override` 或 `texts[].size`，后续仍需跑 COM 校正。适合：源分层 PSD 与成品画面对不上、图形层太碎、或只要求"除字体外与原稿一致"的场景。
+- `keep_pixel`（可选，层号列表，整数字或数字字符串）：这些**图文混合层**整层像素保留进基底（卡片底 / 祥云 / 枝桠 / 衬底 / 小印等），脚本用 `erase_text_pixels()` 把层内较深的原文字像素（平均亮度 < 130，掩码膨胀 1px）用周围底色中值回填并高斯柔化（1.2px），再由原生文字层叠加其上。阈值刻意保守，浅色步骤小图 / 装饰不会被误擦；深底浅字的层不要放进来。
+- `size_override` 双重含义：初版 JSX 用该字号；`calibrate_positions.py` 命中该表时**直接写锁定字号、跳过"按墨迹宽度反推字号"**（适合短标签、字形特殊的层，防止被重算改小/改大）。
 - 一张图通常 20–30 个文字层；多张图放同一个 `posters` 数组即可一次跑完。
 
 ## 3. 四步命令
@@ -103,7 +108,7 @@ python "$SK/scripts/verify_render.py" --specs specs.json
 1. 按 `FullName` 找/打开对应 `基底_N.psd`；
 2. 删掉文档内所有 `Kind == 2` 的文字层（防叠加）；
 3. 逐层 `artLayers.Add()` → `Kind = 2` → 设 contents/font/size/position/direction/color；
-4. 读真实 `bounds`；按目标墨迹宽度反推字号；重读 `bounds`；
+4. 读真实 `bounds`；按目标墨迹宽度反推字号（命中 `size_override` 的层直接写锁定字号、跳过重算）；重读 `bounds`；
 5. `delta = target_bbox_left − bounds.left, target_bbox_top − bounds.top`，回写 `position`；
 6. 打印每层「初版 → 校正」与「实到坐标」，日志可核对；
 7. `SaveAs(final_psd)`，并写出 `jsx_calibrated`（含校正后的 size/x/y/direction）。

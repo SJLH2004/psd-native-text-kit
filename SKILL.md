@@ -20,7 +20,7 @@ description: 把分层 PSD 里烘焙成像素的位图文字转成 Photoshop 原
 
 ## 工作流 A：文字可编辑（五步）
 
-1. **建规格** — `assets/specs_template.json`（字段见 `references/workflow.md`）
+1. **建规格** — `assets/specs_template.json`（字段见 `references/workflow.md`）。图形抠不干净或只求「除字体外与原稿一致」时，填 `orig_png` 走**整幅原稿打底**；卡片底/祥云/枝桠等图文混合层想整层留像素、只擦掉原文字，把层号写进 `keep_pixel`；`size_override` 在校正阶段会**锁定字号**不再重算。
 2. **生成基底 + 初版 JSX** — `python scripts/build_base_and_jsx.py --specs specs.json`
 3. **COM 校正** — `python scripts/calibrate_positions.py --specs specs.json`（2–3 秒/层；超时给 600000ms）
 4. **JSX 规范化** — `python scripts/emit_jsx.py --check <jsx>`（UTF-8 BOM + CRLF）

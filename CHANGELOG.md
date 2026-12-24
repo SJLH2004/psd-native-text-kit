@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3.0 — 2026-12-24
+
+- **回填 12-10 实战升级的两处脚本能力**（此前只留在项目技能库里，未回流到技能与仓库）：
+  - `scripts/build_base_and_jsx.py` 新增 **`orig_png` 整幅原稿打底模式**：以原始成品 PNG 整幅作为唯一像素底层（背景 / 卡片 / 插画全保留），文字层只按标定坐标叠加；新增 **`keep_pixel`**：图文混合层整层留像素，用 `erase_text_pixels()` 按亮度阈值擦掉深色原文字并用周围底色中值回填 + 高斯柔化，再由原生文字层叠加。
+  - `scripts/calibrate_positions.py`：命中 `size_override` 的层**直接写锁定字号**，跳过「按墨迹宽度反推字号」。
+- `references/workflow.md`：schema 增补 `orig_png` / `keep_pixel` 字段与要点说明；`assets/specs_template.json` 增加两字段。
+- `SKILL.md` 工作流 A 第 1 步补充三种可选模式说明；`selftest.py` 同步。
+
 ## v1.2.0 — 2026-12-24
 
 - **新增铁律 29：弧形 / 竖排文本必须整段建一个 Photoshop 原生文字层，严禁拆成单字符独立图层**（竖排 `ti.direction = 2`；弧形 `warpStyle` / `warpBend` 或沿路径文字）；验收标准补充「整段一个文字层」。
