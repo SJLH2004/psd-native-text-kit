@@ -5,9 +5,9 @@
 检查：
   1. scripts/*.py 全部可编译
   2. assets/minimal.jsx 是 UTF-8 BOM + CRLF
-  3. emit_jsx 的写—读—校验闭环（BOM / CRLF / 转义 / 规格格式）
-  4. assets/specs_template.json 结构完整
-  5. references/pitfalls.md 至少有 15 条铁律
+  3. emit_jsx 的写—读—校验闭环（BOM / CRLF / 转义 / 规格格式 / v1.4 warp·rotate·para·tracking 字段）
+  4. assets/specs_template.json 结构完整（含 warp/rotate/para 示例）
+  5. references/pitfalls.md 至少有 30 条铁律
   6. 仓库里没有个人路径 / 身份信息
 
 用法:
@@ -89,6 +89,13 @@ def suite():
                  x=186, y=65, r=52, g=31, b=21, d=0),
             dict(n='文本_02', t='第二行\r换行', f='SimSun', s=26,
                  x=557, y=299, r=166, g=127, b=40, d=0),
+            # v1.4 原生整段文字形态：变形 / 旋转(+平移) / 字距 / 段落框
+            dict(n='文本_03_弧形', t='弧形文字', f='SimHei', s=40, x=100, y=300, r=20, g=20, b=20, d=1,
+                 w=emit_jsx.norm_warp({"style": "arc", "bend": 50, "dir": "h", "hd": 0, "vd": 0})),
+            dict(n='文本_04_旋转', t='旋转文字', f='SimHei', s=40, x=400, y=350, r=20, g=20, b=20, d=1,
+                 rot=30, rdx=20, rdy=-66),
+            dict(n='文本_05_段落', t='段落文字自动换行', f='SimHei', s=20, x=100, y=450, r=20, g=20, b=20, d=1,
+                 p=emit_jsx.norm_para([180, 120]), tr=200),
         ]
         tmp = os.path.join(tempfile.mkdtemp(), "probe.jsx")
         emit_jsx.write_jsx_file(tmp, specs)
@@ -98,7 +105,17 @@ def suite():
         require(len(back) == len(specs), "往返数量不符: %d != %d" % (len(back), len(specs)))
         require(back[0]["t"] == specs[0]["t"], "中文/转义往返不一致")
         require(back[1]["t"] == specs[1]["t"], "多行 \\r 往返不一致")
-        print("        emit_jsx 写读校验闭环通过（%d 条规格）" % len(back))
+        require(back[2].get("w") == "arc:50:h:0:0", "warp 往返不一致: %r" % back[2].get("w"))
+        require(back[3].get("rot") == 30 and back[3].get("rdx") == 20 and back[3].get("rdy") == -66,
+                "rotate/rdx/rdy 往返不一致: %r" % back[3])
+        require(back[4].get("p") == "180x120" and back[4].get("tr") == 200,
+                "para/tracking 往返不一致: %r" % back[4])
+        txt = open(tmp, encoding="utf-8-sig").read()
+        for need in ("WARP[", "PARAGRAPHTEXT", ".rotate(", ".translate(", "WarpStyle.ARC"):
+            require(need in txt, "生成的 JSX 缺 v1.4 片段: %s" % need)
+        require(emit_jsx.parse_warp("arc:50:v:10:-10") == dict(style="ARC", bend=50, dir=2, hd=10, vd=-10),
+                "parse_warp 解析错误")
+        print("        emit_jsx 写读校验闭环通过（%d 条规格，含 warp/rotate/para/tracking）" % len(back))
 
     def t_spec_schema():
         path = os.path.join(ROOT, "assets", "specs_template.json")
@@ -112,8 +129,14 @@ def suite():
         for t in poster["texts"]:
             for key in ("idx", "text", "font", "size", "x", "y", "color"):
                 require(key in t, "text 条目缺 %s" % key)
-        print("        模板含 %d 张海报 / %d 条文字规格"
-              % (len(spec["posters"]), len(poster["texts"])))
+        forms = set()
+        for t in poster["texts"]:
+            for k in ("warp", "rotate", "para", "tracking"):
+                if k in t:
+                    forms.add(k)
+        require({"warp", "rotate", "para"} <= forms, "模板缺 v1.4 形态示例: %s" % sorted(forms))
+        print("        模板含 %d 张海报 / %d 条文字规格 / 形态示例 %s"
+              % (len(spec["posters"]), len(poster["texts"]), ",".join(sorted(forms))))
 
     def t_frames_spec():
         path = os.path.join(ROOT, "assets", "frames_specs_template.json")
@@ -139,8 +162,8 @@ def suite():
         text = open(path, encoding="utf-8").read()
         # 铁律以 "**N. 标题。**" 的形式书写
         numbered = [ln for ln in text.splitlines() if re.match(r"^\*\*\d+[\.、]", ln.strip())]
-        require(len(numbered) >= 20, "铁律条数不足: %d" % len(numbered))
-        for marker in ("position", "bounds", "8177", "BOM"):
+        require(len(numbered) >= 30, "铁律条数不足: %d" % len(numbered))
+        for marker in ("position", "bounds", "8177", "BOM", "warpStyle", "rotate(", "PARAGRAPHTEXT", "1226"):
             require(marker.lower() in text.lower(), "铁律清单缺关键条目: %s" % marker)
         print("        %d 条铁律" % len(numbered))
 

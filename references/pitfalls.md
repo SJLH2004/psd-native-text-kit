@@ -1,6 +1,6 @@
 # 铁律清单（动手前必读，全部为实测踩坑）
 
-以下 29 条：1–18 来自「像素文字转原生文字层」，19–28 来自「框线细拆成独立图层」，29 来自「弧形/竖排文本」。按「路线 → COM → JSX → 坐标 → 数据 → 验证 → 性能 → 图形拆分 → 弧形/竖排文本」排列。违反任意一条都会导致文字错位、报错 8177/1200/1302/8800、中文乱码、图层静默丢失或错误回滚。
+以下 35 条：1–18 来自「像素文字转原生文字层」，19–28 来自「框线细拆成独立图层」，29–35 来自「弧形/竖排/变形/旋转/段落文本」（29–33 除铁律 29 为规则外，30–35 均为 PS 2023 / 24.2 脚本实测）。按「路线 → COM → JSX → 坐标 → 数据 → 验证 → 性能 → 图形拆分 → 原生整段文字形态」排列。违反任意一条都会导致文字错位、报错 8177/1200/1302/8800/1226、中文乱码、图层静默丢失、PS 卡死或错误回滚。
 
 ## A. 路线与通道
 
@@ -123,3 +123,49 @@ COM 中直接读 `ti.color` 会抛「属性为只写」。做法：取 `fg = app
 - 这种"拆单字层"的做法曾实际出现（一句「冬雪封坛，低温后熟与昼夜酯化，醇香渐成」被拆成 20 多个单字文字层）：看似沿弧排好了，实际 **改一个字要动几十层、改字号/字距整句崩掉、图层面板一片「单字」层** —— 是假可编辑，客户验收必打回。
 
 **判定/验收**：该段文本在图层面板里只应出现**一个**带 `T` 图标的文字层；双击后整段内容可读、可编辑，字符数与原文一致。拆成单字层即判失败，返工重做。
+
+## H. 原生整段文字形态：变形 / 旋转 / 段落 / 字距（2026-12-24 PS 24.2 实测）
+
+**30. 变形、旋转、段落框、字距都是一个文字层的原生属性，脚本里直接设，不要拆字。**
+Photoshop 官方 TextItem 属性（CS5 参考文档一路沿用到 24.2，实测全部可设）：
+
+| 需求 | 属性 | 取值（实测） |
+|---|---|---|
+| 弧形/波浪/膨胀 | `warpStyle` + `warpBend` | 16 种样式：`none, arc, arclower, arcupper, arch, bulge, shelllower, shellupper, flag, wave, fish, rise, fisheye, inflate, squeeze, twist`；`warpBend` −100~100 |
+| 变形方向/透视 | `warpDirection`、`warpHorizontalDistortion`、`warpVerticalDistortion` | 方向 1 横 / 2 竖；扭曲 −100~100 |
+| 旋转（整段转过角度） | `lay.rotate(角度, AnchorPosition.MIDDLECENTER)` | 旋转后 `kind` 仍是 `LayerKind.TEXT`，内容不变可编辑 |
+| 段落文本框（整段自动换行/换列） | `kind = TextType.PARAGRAPHTEXT` + `width` / `height` | 与 `direction = VERTICAL` 组合即「竖排段落」自动换列 |
+| 字距 / 字宽 | `tracking`（−1000~10000）、`horizontalScale` / `verticalScale`（0~1000） | 实测 30pt「字距缩放测试」tracking=200 → 宽 207px；horizontalScale=80 → 166px |
+
+反例仍是铁律 29 的「拆单字层」：Photoshop 本来就支持一段话/一句话整段出弧形、竖排、斜排，拆字是在给原生能力打补丁。
+
+**31. 变形 / 旋转 / 段落层不能再按墨迹宽高反推字号。**
+Warp 与 rotate 会把 `bounds` 换成**变形后的外接框**，`width/height` 与字号不再成比例。实测 40pt「测试文字测试」横排原地 bounds `101,67,338,105`（237×38）；加 `arc bend=50` 后变 `76,218,361,301`（285×83）；rotate 30° 后由 `401,317,638,355` 变 `410,264,628,409`；rotate 90° 变 `501,217,539,454`。
+因此 `calibrate_positions.py` 对带 `warp` / `rotate` / `para` 的层**跳过**「按目标宽度/高度反推字号」（规则同 `size_override`：用 `texts[].size` 或 `size_override` 指定字号）；位置仍按外接框左上角 delta 反算，一次即准（实测 6 类层实到=目标）。
+变形复位：`warpStyle = NONE, warpBend = 0` 后 bounds 回到 `101,267,338,305`（与未变形一致）。
+
+**32. `rotate()` 会改写 `ti.position` 的语义——旋转后必须用 `translate` 平移，不能用 `position`。**
+实测 `rotate(30, MIDDLECENTER)` 后 `ti.position` 被 PS 改写成 `(409.05, 288.12)`，且它不再是"旋转前那个锚点"：对已旋转层设 `position = Q` 只把图层平移 `(Q − 改写后的 position)`；而未旋转层先设 `position = Q` 再旋转，两者落点相差约 62px（同一份坐标重放 bounds 不一致）。
+正确顺序（`calibrate_positions.py` 已实现）：建层设初值 → `rotate(角度, MIDDLECENTER)` → 读旋转后 `bounds` → `delta = target_left − bounds.left, target_top − bounds.top` → `lay.translate(dx, dy)`。校正版 JSX 把平移量单独存成 `rdx` / `rdy` 字段，运行时 `rotate` 之后 `translate(rdx, rdy)`；实测 6 层重放后 bounds 与成品逐像素一致（`420,284,638,429`）。
+另：先 warp 再 rotate（或先 rotate 再 warp）在 24.2 上不报错，但 `position`/`bounds` 同样不再有简单公式，一律按「变形 + 旋转全部设完 → 读 bounds → translate」走。
+
+**33. 段落文本：`position` 是文本框左上角；COM 设 `Kind = PARAGRAPHTEXT` 会把 PS 24.2 卡死。**
+- 实测 `kind = PARAGRAPHTEXT; position = [100,450]; width = 180; height = 120; size = 20` → ink bounds `(100,447,280,501)`：`bounds.top ≈ position.y − 3`，`bounds.left = position.x`，`width/height` 即文本框像素尺寸，文本在框内自动换行（16 字@20pt 折成 2 行）。竖排段落 `direction = VERTICAL` 时框内自动换列（probe：box 60×120 → bounds `608,450,663,569`）。
+- **坑**：`pywin32` 里 `ti.Kind = 2`（切段落文本）在 24.2 上挂起（COM 报「消息筛选器显示应用程序正在使用中」，3 分钟无响应，PS 进程须强杀）。切换段落类型必须走 ExtendScript：`ti.kind = TextType.PARAGRAPHTEXT; ti.position=…; ti.width=…; ti.height=…`（`calibrate_positions.py` 的 `to_paragraph()` 即此写法，实测生效）。
+- 段落框换行宽度与字体/字号设置顺序无关（实测「先转段落框再写内容」与「先写内容再转段落框」bounds 都是 `100,447,280,501`）；但文本框高度小于内容时文字会溢出框外，`bounds` 只反映墨迹。需要逐行精确定位时优先用点文本 + `\r` 手工换行。
+
+**34. 枚举值：ExtendScript 用名字，pywin32 COM 用数字——`Number(WarpStyle.ARC)` 是 NaN。**
+ExtendScript 的枚举对象不能转数字（`Number(WarpStyle.ARC)` → `NaN`），而 COM 里直接赋字符串会报 **1226「应为枚举值」**。实测映射（PS 24.2）：
+
+| 枚举 | 数字 |
+|---|---|
+| `WarpStyle` | `NONE=1, ARC=2, ARCLOWER=3, ARCUPPER=4, ARCH=5, BULGE=6, SHELLLOWER=7, SHELLUPPER=8, FLAG=9, WAVE=10, FISH=11, RISE=12, FISHEYE=13, INFLATE=14, SQUEEZE=15, TWIST=16`（0 与 ≥17 报 1226） |
+| `Direction` | `HORIZONTAL=1, VERTICAL=2` |
+| `TextType` | `POINTTEXT=1, PARAGRAPHTEXT=2`（`Kind` 用 COM 设 2 会卡死，见铁律 33） |
+
+COM 可正常读写的属性：`Direction/WarpStyle/WarpBend/WarpDirection/WarpHorizontalDistortion/WarpVerticalDistortion/Tracking`（`calibrate_positions.WARP_CODES` 即上表）。ExtendScript 端（`emit_jsx.py` 生成的 JSX）用名字 `WarpStyle.ARC`、`Direction.VERTICAL`、`AnchorPosition.MIDDLECENTER`。
+
+**35. 「沿路径文字」没有官方脚本 DOM；仿粗体 + 变形的官方限制在 24.2 上不报错但不保证。**
+- Photoshop 的 TextItem DOM（JSX 与 COM）**没有** textPath / 路径文字属性：脚本做弧形只能走 Warp Text（铁律 30）。要真沿路径排字，只能在 PS 里手工做路径文字，或另走 ActionManager（未在 24.2 验证），不要向用户承诺脚本可生成路径文字。
+- 官方帮助写明「文字变形」不能用于仿粗体（Faux Bold）或位图字体图层；实测 24.2 上 `fauxBold=true` 后再设 `warpStyle=ARC, WarpBend=40` **不报错**，bounds 也变了（`91,556,235,600`）。行为与官方文档不一致，属于未定义区：交付稿里变形文字不要用 fauxBold 代替真粗体字重。
+- 竖排 + Warp：同一个 `arc` 样式，`warpDirection = HORIZONTAL`（默认）时竖排 bounds 横向鼓成 `631,97,771,217`；改 `warpDirection = VERTICAL` 才是沿竖列弯的 `667,87,711,234`。竖排做弧形务必核对 `warpDirection`。

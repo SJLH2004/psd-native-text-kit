@@ -40,9 +40,10 @@ structure so artwork and stamps are not shredded) → emit a `plan.json` → ass
 rebuilds each element as its own raster layer at the **original stacking position**, hiding the
 source layer as a backup → verify pixel-by-pixel against the original.
 
-29 hard-won rules live in `references/pitfalls.md`. The self-test runs **without Photoshop**:
-it compiles the scripts, validates the JSX encoder round-trip (BOM/CRLF/escaping), checks both
-spec schemas, counts the pitfalls, and scans for personal paths.
+35 hard-won rules live in `references/pitfalls.md`. The self-test runs **without Photoshop**:
+it compiles the scripts, validates the JSX encoder round-trip (BOM/CRLF/escaping, plus the v1.4
+`warp / rotate / tracking / para` fields), checks both spec schemas, counts the pitfalls, and
+scans for personal paths.
 
 ```bash
 pip install -r requirements.txt     # psd-tools numpy Pillow opencv-python pywin32
@@ -86,6 +87,7 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd
 |---|---|
 | 保留原 PSD 全部图形像素层，只把文字层换成可编辑文字 | 恢复原稿的真实字体名（原稿已是像素，字体不可考，只能选视觉接近的宋体 / 华文中宋） |
 | 中文图层名、颜色、多行 `\r` 文本、竖排文字 | 100% 还原混排大小（如「49 克」里数字特大、汉字较小）——单层单字号只能近似 |
+| **整段原生文字形态（v1.4）**：16 种文字变形 Warp（弧形/波浪/膨胀…）、整段旋转、段落文本框自动换行/换列、字距 tracking —— 一个文字层搞定，不拆单字 | 「沿路径文字」（text on path）：Photoshop 没有官方脚本 DOM（TextItem 无路径属性），脚本做弧形只能走 Warp；真路径文字须在 PS 里手工制作 |
 | 把框线层拆成独立可编辑图层（直线 / 边框 / 圆点 / 圆角卡框 / 角标） | 把拆出来的线变成**矢量**形状层：AM 形状层在 PS 24.2 上实测不可用（8800「建立:当前不可用」），只能用选区填充的栅格层 |
 | 逐层把墨迹框左上角对齐原稿，逐像素验收 | 在无 Photoshop / 无 pywin32 的环境运行（COM 是唯一通道） |
 
@@ -97,9 +99,16 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd
    - 图形抠不干净、或只求「除字体外与原稿一致」时，填 `orig_png`（**整幅原稿打底**：以原始成品 PNG 整幅为唯一像素底层，文字层按标定坐标叠加）。
    - 卡片底 / 祥云 / 枝桠等**图文混合层**想整层留像素、只擦掉原文字，把层号写进 `keep_pixel`（按亮度阈值 130 擦除深色文字像素、周围底色中值回填并柔化）。
    - `size_override` 既给初版字号，也在 COM 校正阶段**锁定字号**（跳过按墨迹宽度重算）。
-2. **生成基底 + 初版 JSX** — `python scripts/build_base_and_jsx.py --specs specs.json`。
+   - **原生整段文字形态**（写在 `texts[]` 条目里，整段仍是一个文字层）：
+     - 弧形/波浪/膨胀等：`"warp": {"style": "arc", "bend": 50, "dir": "h"}`（16 种样式：arc / arclower / arcupper / arch / bulge / shelllower / shellupper / flag / wave / fish / rise / fisheye / inflate / squeeze / twist；`bend/hd/vd` −100~100；竖排弧形 `dir` 用 `"v"`）；
+     - 整段旋转：`"rotate": -15`（度，正 = 顺时针，绕图层中心）；
+     - 段落文本框自动换行/换列：`"para": [180, 120]`（宽×高 像素）；
+     - 字距：`"tracking": 200`。
+     - 命中 `warp / rotate / para` 的层不再按墨迹宽高反推字号（外接框已变形），字号按 `size` / `size_override` 锁定；位置由校正脚本自动对齐（旋转层走 `rotate → bounds → translate`，校正版 JSX 多出 `rdx / rdy` 字段，勿手改）。
+2. **生成基底 + 初版 JSX** — `python scripts/build_base_and_jsx.py --specs specs.json`（`warp/rotate/tracking/para` 会透传进初版 JSX）。
 3. **COM 实测校正** — `python scripts/calibrate_positions.py --specs specs.json`：逐层建文字、
-   读真实 `bounds`、反算 delta 回写 `position`，按目标墨迹宽度纠字号、按 `vertical` 设 `direction = 2`。
+   读真实 `bounds`、反算 delta 回写 `position`，按目标墨迹宽度纠字号、按 `vertical` 设 `direction = 2`；
+   带形态字段的层再设 `tracking` → `warp*` →（`para` 走 ExtendScript 切段落框）→（`rotate` 后 `translate`）。
    - 每层 COM 约 2–3 秒，25 层约 2–4 分钟 → 调用方超时要给到 600 秒以上。
 4. **规范化交付脚本** — `python scripts/emit_jsx.py --check <jsx>` 校验 UTF-8 BOM、CRLF、转义。
 5. **验收** — `python scripts/verify_render.py --specs specs.json`，只认 PS 实际渲染图。
@@ -136,9 +145,9 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd       # 逐�
 2. 每个文字层 `bounds` 左上角 == 原稿该层墨迹框左上角（误差 ≤ 2px）。
 3. 标题、副标题、卡片正文、页脚、标注全部落在设计位，无重叠、无出界、无「尾翼」。
 4. 混合「线+文字」层的文字回到线中央 / 线旁，未把线端点当文字起点。
-5. 竖排文字方向正确（`direction = 2`），不是横排躺在错误位置。
+5. 竖排文字方向正确（`direction = 2`），不是横排躺在错误位置；弧形/斜排/段落文本各是**一个** `T` 层（`warpStyle ≠ NONE` / 无拆单字层），双击可编辑整段。
 6. `基底_N.psd` 里无残留文字像素层；成品里图形层与基底逐层一致。
-7. 校正版 JSX 从全新基底重新运行，结果与成品一致（可重现性）。
+7. 校正版 JSX 从全新基底重新运行，结果与成品一致（可重现性；旋转层靠 `rot + rdx + rdy` 复现）。
 
 工作流 B 的验收：`flat_compare.py` 判定平均差 <2、差值 >40 占比接近 0，且新层堆叠位置正确。
 
@@ -156,19 +165,19 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd       # 逐�
 
 | 文件 | 用途 |
 |---|---|
-| `references/pitfalls.md` | **必读**：29 条铁律（position↔bounds、8177、BOM、split 偏移、混合层、字号反推、验证真值、图层索引漂移、AM 形状层不可用、净底对齐、inpaint 陷阱、弧形/竖排文本整段一个文字层等） |
-| `references/workflow.md` | 工作流 A 端到端 + `specs.json` 完整 schema + 命令序列 |
+| `references/pitfalls.md` | **必读**：35 条铁律（position↔bounds、8177、BOM、split 偏移、混合层、字号反推、验证真值、图层索引漂移、AM 形状层不可用、净底对齐、inpaint 陷阱、弧形/竖排/变形/旋转/段落文本整段一个文字层、WarpStyle 16 枚举与 COM 数字表、rotate 改写 position 语义、COM `Kind=2` 卡死等） |
+| `references/workflow.md` | 工作流 A 端到端 + `specs.json` 完整 schema（含 `warp/rotate/tracking/para`）+ 命令序列 + 故障速查 |
 | `references/graphics_split.md` | 工作流 B：检测分类、plan.json 结构、混合方案、验收标准 |
-| `references/ps_textitem_api.md` | JSX / COM API 对照 + position→bounds 实测映射表 + 字号反推公式 |
+| `references/ps_textitem_api.md` | JSX / COM API 对照 + position→bounds 实测映射表 + 字号反推公式 + **第 4.1 节 原生整段文字形态实测数据**（Warp/rotate/段落/tracking 16 组 bounds） |
 | `references/case_study.md` | 实战复盘（匿名化，含误判与回滚全过程） |
 
 ### 脚本
 
 | 文件 | 用途 |
 |---|---|
-| `scripts/build_base_and_jsx.py` | 分层 PSD → 基底 PSD + 初版 JSX（支持 `orig_png` 整幅原稿打底、`keep_pixel` 图文混合层擦字留图） |
-| `scripts/calibrate_positions.py` | COM 实测逐层校正位置/字号/方向（`size_override` 命中即锁定字号） |
-| `scripts/emit_jsx.py` | JSX 编码/换行/转义校验与规范化 |
+| `scripts/build_base_and_jsx.py` | 分层 PSD → 基底 PSD + 初版 JSX（支持 `orig_png` 整幅原稿打底、`keep_pixel` 图文混合层擦字留图；`warp/rotate/tracking/para` 透传） |
+| `scripts/calibrate_positions.py` | COM 实测逐层校正位置/字号/方向 + 形态（Warp / 旋转 / 段落框 / 字距）；`size_override` 或形态层锁定字号；旋转层 `rotate → bounds → translate` |
+| `scripts/emit_jsx.py` | JSX 编码/换行/转义校验与规范化；单层规格支持 `w / rot / rdx / rdy / tr / p` |
 | `scripts/verify_render.py` | PS 展平导出预览 + 原稿比对 |
 | `scripts/split_frames.py` | 框线检测与切分，产出 plan.json + 净底/碎片 PNG |
 | `scripts/frames_to_jsx.py` | plan.json → 组装 JSX（选区填充层 + 像素碎片层 + 原层备份 + 净底） |

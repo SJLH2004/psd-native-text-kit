@@ -17,7 +17,25 @@ from psd_tools.constants import Tag
 from psd_tools.psd.tagged_blocks import TaggedBlock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from emit_jsx import write_jsx_file
+from emit_jsx import write_jsx_file, norm_warp, norm_para
+
+
+def text_form(t):
+    """从 texts[] 条目提取 v1.4 原生文字形态字段（warp / rotate / tracking / para），缺省不写。"""
+    out = {}
+    w = norm_warp(t.get('warp', t.get('w')))
+    if w:
+        out['w'] = w
+    rot = t.get('rotate', t.get('rot'))
+    if rot:
+        out['rot'] = rot
+    tr = t.get('tracking', t.get('tr'))
+    if tr is not None:
+        out['tr'] = int(tr)
+    p = norm_para(t.get('para', t.get('p')))
+    if p:
+        out['p'] = p
+    return out
 
 
 def set_name(layer, name):
@@ -160,7 +178,7 @@ def build_poster(cfg, poster):
             specs.append(dict(n=name, t=text, f=font_of(t.get('font', 'song')),
                               s=int(size), x=int(ix), y=int(iy),
                               r=int(r), g=int(g), b=int(b),
-                              d=2 if i in vertical else 1))
+                              d=2 if i in vertical else 1, **text_form(t)))
         base_path = os.path.join(cfg['project_dir'], poster['base_psd'])
         out.save(base_path, encoding='utf-8')
         jsx_path = os.path.join(cfg['project_dir'], poster['jsx'])
@@ -198,7 +216,7 @@ def build_poster(cfg, poster):
             specs.append(dict(n=name, t=text, f=font_of(t.get('font', 'song')),
                               s=int(size), x=int(x), y=int(y),
                               r=int(r), g=int(g), b=int(b),
-                              d=2 if i in vertical else 1))
+                              d=2 if i in vertical else 1, **text_form(t)))
         elif layer.name == '背景' or i == 0:
             bl = out.create_pixel_layer(im, name='背景')
             set_name(bl, '背景')

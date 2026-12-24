@@ -1,10 +1,16 @@
 # -*- coding: utf-8 -*-
-"""用 Photoshop COM 实测逐层校正文字位置/字号/方向，产出成品 PSD + 校正版 JSX。
+"""用 Photoshop COM 实测逐层校正文字位置/字号/方向/变形/旋转/段落框，产出成品 PSD + 校正版 JSX。
 
 用法：python -u calibrate_positions.py --specs specs.json > calibrate.log 2>&1
 注意：COM 每层约 2-3 秒，25 层约 2-4 分钟；Bash timeout 必须给 600000。
 
 核心：PS 的 ti.position 是基线附近而非墨迹左上，故必须用 lay.bounds 反算 delta。
+v1.4 新增原生整段文字形态（全部在 PS 24.2 实测）：
+  w   文字变形 Warp（warpStyle/warpBend/warpDirection/warpHorizontalDistortion/warpVerticalDistortion）
+  rot 图层旋转（环绕中心，调用 lay.rotate(角度, AnchorPosition.MIDDLECENTER)）
+  tr  字距 tracking
+  p   段落文本框 "宽x高"（TextType.PARAGRAPHTEXT；COM 设 Kind=2 会卡死，故走 JSX 切换）
+凡带 w / rot / p 的层不做"按墨迹宽高反推字号"（外接框已变形），字号按 size / size_override 锁定。
 """
 import os, sys, re, json, argparse
 import numpy as np
@@ -12,7 +18,13 @@ import win32com.client
 from psd_tools import PSDImage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from emit_jsx import parse_jsx, write_jsx_file
+from emit_jsx import parse_jsx, write_jsx_file, parse_warp, norm_para
+
+# COM 下 WarpStyle 枚举的数字值（PS 24.2 实测：1..16 依次对应以下样式；0 报"应为枚举值"）
+WARP_CODES = {'NONE': 1, 'ARC': 2, 'ARCLOWER': 3, 'ARCUPPER': 4, 'ARCH': 5, 'BULGE': 6,
+              'SHELLLOWER': 7, 'SHELLUPPER': 8, 'FLAG': 9, 'WAVE': 10, 'FISH': 11,
+              'RISE': 12, 'FISHEYE': 13, 'INFLATE': 14, 'SQUEEZE': 15, 'TWIST': 16}
+DIR_CODES = {'h': 1, 'v': 2}
 
 
 def group_of(cfg, poster):
@@ -57,6 +69,38 @@ def idx_of(poster, specs):
     return out
 
 
+def text_opts(poster, idx):
+    """从 texts[] 读该层的形态选项（w 变形 / rot 旋转 / tr 字距 / p 段落框）。"""
+    t = next((t for t in poster['texts'] if int(t['idx']) == idx), {})
+    warp = parse_warp(t.get('w', t.get('warp')) if t.get('w', t.get('warp')) else '')
+    if not warp and t.get('warp'):
+        warp = parse_warp(t['warp'])
+    rot = float(t.get('rot', t.get('rotate', 0)) or 0)
+    tr = t.get('tr', t.get('tracking'))
+    para = norm_para(t.get('p', t.get('para')))   # list/dict/str 统一成 "宽x高"
+    return dict(warp=warp, rot=rot, tr=(None if tr is None else int(tr)), para=para)
+
+
+def to_paragraph(app, x, y, pw, ph):
+    """COM 设 ti.Kind=PARAGRAPHTEXT 会卡死 PS 24.2；改由 ExtendScript 在活动层上切换（实测可用）。
+    调用前必须保证该层是活动层（ArtLayers.Add 后即活动层）。"""
+    app.DoJavaScript(
+        '(function(){var ti=app.activeDocument.activeLayer.textItem;'
+        'ti.kind=TextType.PARAGRAPHTEXT; ti.position=[%f,%f]; ti.width=%f; ti.height=%f;})()'
+        % (x, y, pw, ph))
+
+
+def rotate_active(app, deg):
+    """用 ExtendScript 旋转活动文字层（绕图层中心）；rotate 后图层仍是 LayerKind.TEXT。"""
+    app.DoJavaScript('app.activeDocument.activeLayer.rotate(%f, AnchorPosition.MIDDLECENTER);' % deg)
+
+
+def translate_active(app, dx, dy):
+    """用 ExtendScript 平移活动图层（旋转后不能用 ti.position 推位置：旋转会改写 position 语义，
+    实测对已旋转层设 position ≠ 未旋转层设 position 再旋转；translate 的 bounds 平移恒等）。"""
+    app.DoJavaScript('app.activeDocument.activeLayer.translate(%f, %f);' % (dx, dy))
+
+
 def get_doc(app, cfg, poster):
     path = os.path.join(cfg['project_dir'], poster['base_psd'])
     want = path.replace('\\', '/').lower()
@@ -89,12 +133,31 @@ def calibrate(app, cfg, poster):
         lay.Kind = 2
         lay.Name = s['n']
         ti = lay.TextItem
+        o = text_opts(poster, idx)
+        # JSX 里已带的可选字段优先（重新跑校正版 JSX 时两者一致）
+        cur_warp = o['warp'] or parse_warp(s.get('w'))
+        cur_rot = o['rot'] or float(s.get('rot', 0) or 0)
+        cur_tr = o['tr'] if o['tr'] is not None else s.get('tr')
+        cur_para = o['para'] or str(s.get('p') or '')
+        special = bool(cur_warp or cur_rot or cur_para)
+
         ti.contents = s['t']
         ti.font = s['f']
         ti.size = float(s['s'])
         ti.position = (float(s['x']), float(s['y']))
         if idx in vertical:
             ti.direction = 2
+        if cur_para:
+            pw, ph = [float(v) for v in cur_para.lower().split('x')[:2]]
+            to_paragraph(app, float(s['x']), float(s['y']), pw, ph)
+        if cur_tr is not None:
+            ti.Tracking = float(cur_tr)
+        if cur_warp:
+            ti.WarpStyle = WARP_CODES[cur_warp['style']]
+            ti.WarpBend = float(cur_warp['bend'])
+            ti.WarpDirection = DIR_CODES['v' if cur_warp['dir'] == 2 else 'h']
+            ti.WarpHorizontalDistortion = float(cur_warp['hd'])
+            ti.WarpVerticalDistortion = float(cur_warp['vd'])
         fg = app.ForegroundColor
         fg.rgb.red, fg.rgb.green, fg.rgb.blue = float(s['r']), float(s['g']), float(s['b'])
         ti.color = fg
@@ -105,24 +168,64 @@ def calibrate(app, cfg, poster):
         bw, bh = b[2] - b[0], b[3] - b[1]
         if idx in locked:
             ti.size = float(locked[idx])
+        elif special:
+            pass   # 变形/旋转/段落层的外接框已变形，禁按宽度反推字号：按 size / size_override 锁定
         else:
             scale = (th / max(bh, 1)) if idx in vertical else (tw / max(bw, 1))
             if scale > 1.15 or scale < 0.85:
                 ti.size = float(max(12, min(120, round(float(s['s']) * scale))))
         b = lay.bounds                       # 改字号后必须重读
-        pos = ti.position
-        ti.position = (float(pos[0]) + tx0 - b[0], float(pos[1]) + ty0 - b[1])
-        b2 = lay.bounds
-        final.append(dict(s,
-                          s=int(round(ti.size)),
-                          x=round(ti.position[0]), y=round(ti.position[1]),
-                          d=int(ti.direction),
-                          final_bbox=(round(b2[0]), round(b2[1]), round(b2[2]), round(b2[3])),
-                          target_bbox=(tx0, ty0, tx1, ty1)))
-        print('  海报%s 层%02d %-18s 字号%3d->%-3d 位置(%4d,%4d)->(%4d,%4d) 目标(%4d,%4d) 实到(%4d,%4d)' % (
-            poster['id'], idx, s['n'][:16], s['s'], final[-1]['s'],
-            s['x'], s['y'], final[-1]['x'], final[-1]['y'],
-            tx0, ty0, round(b2[0]), round(b2[1])), flush=True)
+        rdx = rdy = None
+        if cur_rot:
+            # 旋转绕图层中心：先旋转读旋转后的外接框，再按 bounds 平移（不改 ti.position）
+            rotate_active(app, cur_rot)
+            b = lay.bounds
+            rdx, rdy = tx0 - b[0], ty0 - b[1]
+            if abs(rdx) > 0.01 or abs(rdy) > 0.01:
+                translate_active(app, rdx, rdy)
+            b2 = lay.bounds
+            out_x, out_y = int(s['x']), int(s['y'])     # 旋转层写回"旋转前创建坐标 + rdx/rdy"
+        else:
+            pos = ti.position
+            ti.position = (float(pos[0]) + tx0 - b[0], float(pos[1]) + ty0 - b[1])
+            b2 = lay.bounds
+            out_x, out_y = round(ti.position[0]), round(ti.position[1])
+        changed = [k for k, v in (('w', cur_warp), ('rot', cur_rot), ('tr', cur_tr), ('p', cur_para)) if v]
+
+        out = dict(s,
+                   s=int(round(ti.size)),
+                   x=out_x, y=out_y,
+                   d=int(ti.direction),
+                   final_bbox=(round(b2[0]), round(b2[1]), round(b2[2]), round(b2[3])),
+                   target_bbox=(tx0, ty0, tx1, ty1))
+        if rdx is not None:
+            out['rdx'], out['rdy'] = round(rdx), round(rdy)
+        # 写出校正版 JSX 时保留形态字段（w/rot/tr/p）
+        if cur_warp:
+            out['w'] = '%s:%d:%s:%d:%d' % (cur_warp['style'].lower(), cur_warp['bend'],
+                                           'v' if cur_warp['dir'] == 2 else 'h', cur_warp['hd'], cur_warp['vd'])
+        else:
+            out.pop('w', None)
+        if cur_rot:
+            out['rot'] = round(cur_rot, 2)
+        else:
+            out.pop('rot', None)
+            out.pop('rdx', None)
+            out.pop('rdy', None)
+        if cur_tr is not None:
+            out['tr'] = int(cur_tr)
+        else:
+            out.pop('tr', None)
+        if cur_para:
+            out['p'] = cur_para
+        else:
+            out.pop('p', None)
+        final.append(out)
+        print('  海报%s 层%02d %-18s 字号%3d->%-3d 位置(%4d,%4d)->(%4d,%4d) 目标(%4d,%4d) 实到(%4d,%4d)%s' % (
+            poster['id'], idx, s['n'][:16], s['s'], out['s'],
+            s['x'], s['y'], out['x'], out['y'],
+            tx0, ty0, round(b2[0]), round(b2[1]),
+            (' [' + ','.join(changed) + ']') if changed else ''), flush=True)
 
     final_psd = os.path.join(cfg['project_dir'], poster['final_psd'])
     doc.SaveAs(final_psd)

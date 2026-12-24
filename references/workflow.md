@@ -58,7 +58,15 @@ for i,l in enumerate(p[0]):
           "x": 186, "y": 65,               // 初版坐标；留空则取 layer.left/top
           "color": [52, 31, 21],           // 留空则从该层像素取主色
           "split": "x:118",                // 可选：左 118px 是图形，右侧是文字
-          "name": "文本_02_示例标题"        // 可选：自定义图层名
+          "name": "文本_02_示例标题",       // 可选：自定义图层名
+          // ---- 以下为 v1.4 原生整段文字形态（可选，全部实测于 PS 24.2；整段仍是一个文字层）----
+          "warp": {"style": "arc", "bend": 50, "dir": "h", "hd": 0, "vd": 0},
+          // 文字变形 Warp：style ∈ none/arc/arclower/arcupper/arch/bulge/shelllower/shellupper/
+          //   flag/wave/fish/rise/fisheye/inflate/squeeze/twist；bend/hd/vd ∈ −100~100；
+          //   dir = "h"（默认）| "v"（竖排弧线要 "v"）。也接受紧凑写法 "arc:50" / "arc:50:v"
+          "rotate": -15,                    // 可选：整段旋转角度（度，正 = 顺时针，绕图层中心）
+          "tracking": 100,                  // 可选：字距（−1000~10000；1000 = 1em）
+          "para": [180, 120]                // 可选：段落文本框 [宽, 高] 像素（自动换行 / 竖排自动换列）
         }
       ],
       "mixed_bbox": {                      // 可选：混合「线+文字」层的真实文字墨迹框
@@ -82,6 +90,7 @@ for i,l in enumerate(p[0]):
 - `keep_pixel`（可选，层号列表，整数字或数字字符串）：这些**图文混合层**整层像素保留进基底（卡片底 / 祥云 / 枝桠 / 衬底 / 小印等），脚本用 `erase_text_pixels()` 把层内较深的原文字像素（平均亮度 < 130，掩码膨胀 1px）用周围底色中值回填并高斯柔化（1.2px），再由原生文字层叠加其上。阈值刻意保守，浅色步骤小图 / 装饰不会被误擦；深底浅字的层不要放进来。
 - `size_override` 双重含义：初版 JSX 用该字号；`calibrate_positions.py` 命中该表时**直接写锁定字号、跳过"按墨迹宽度反推字号"**（适合短标签、字形特殊的层，防止被重算改小/改大）。
 - 一张图通常 20–30 个文字层；多张图放同一个 `posters` 数组即可一次跑完。
+- **原生整段文字形态**（v1.4，可选，写在 `texts[]` 条目里，整段仍是一个文字层）：`warp` 文字变形、`rotate` 旋转、`tracking` 字距、`para` 段落文本框。命中其中任一项的层，校正阶段**不做**「按墨迹宽高反推字号」（外接框已变形/旋转），字号按 `size` 或 `size_override` 锁定；位置仍按「变形+旋转全部设完 → 读 bounds → 对齐左上角」自动校正。旋转层在 `jsx_calibrated` 里会多出 `rdx` / `rdy`（旋转后的平移量），**不要手改**。逐条实测数据与坑见 `references/pitfalls.md` 铁律 30–35 与 `references/ps_textitem_api.md` 第 4.1 节。
 
 ## 3. 四步命令
 
@@ -107,11 +116,11 @@ python "$SK/scripts/verify_render.py" --specs specs.json
 
 1. 按 `FullName` 找/打开对应 `基底_N.psd`；
 2. 删掉文档内所有 `Kind == 2` 的文字层（防叠加）；
-3. 逐层 `artLayers.Add()` → `Kind = 2` → 设 contents/font/size/position/direction/color；
-4. 读真实 `bounds`；按目标墨迹宽度反推字号（命中 `size_override` 的层直接写锁定字号、跳过重算）；重读 `bounds`；
-5. `delta = target_bbox_left − bounds.left, target_bbox_top − bounds.top`，回写 `position`；
+3. 逐层 `artLayers.Add()` → `Kind = 2` → 设 contents/font/size/position/direction/color；带形态字段的层再设 `tracking` → `warp*` →（`para` 走 ExtendScript 切段落框）；
+4. 读真实 `bounds`；按目标墨迹宽度反推字号（命中 `size_override` 或带 `warp/rotate/para` 的层直接跳过重算）；重读 `bounds`；
+5. `delta = target_bbox_left − bounds.left, target_bbox_top − bounds.top`：普通层回写 `position`；旋转层先 `rotate(MIDDLECENTER)` 再读 bounds、用 `translate(dx, dy)` 平移（`jsx_calibrated` 记为 `rdx/rdy`）；
 6. 打印每层「初版 → 校正」与「实到坐标」，日志可核对；
-7. `SaveAs(final_psd)`，并写出 `jsx_calibrated`（含校正后的 size/x/y/direction）。
+7. `SaveAs(final_psd)`，并写出 `jsx_calibrated`（含校正后的 size/x/y/direction 及 `w/rot/rdx/rdy/tr/p` 形态字段，可直接重放复现成品）。
 
 ## 4. 目标墨迹框的计算规则（`target_bbox`）
 
@@ -141,3 +150,9 @@ python "$SK/scripts/verify_render.py" --specs specs.json
 | 脚本中途被杀、日志半截 | 默认 120s 超时 | 超时给 600000，见 pitfalls 18 |
 | 文字出现重影/两层 | 在旧文档重复跑了 JSX | 脚本自动清 `Kind==2`，或重新打开基底 |
 | 图层名乱码 | psd-tools 写中文名缺 `luni` | 见 pitfalls 17 |
+| 弧形/竖排被拆成单字层 | 没用原生能力 | 用 `warp` / `vertical`，整段一个文字层，见 pitfalls 29–30 |
+| 弧形层位置对了但字号被改小/变大 | 变形外接框被当成字宽反推 | 带 `warp/rotate/para` 的层校正脚本已跳过字号反推；用 `size` / `size_override` 定字号，见 pitfalls 31 |
+| 旋转层在成品里对、重放 JSX 偏了 | 旋转后 `ti.position` 语义变了 | 用 `rotate → bounds → translate`，JSX 的 `rdx/rdy` 勿手改，见 pitfalls 32 |
+| 校正脚本在某层卡死不动（COM 报「应用程序正在使用中」） | 用 COM 设了 `ti.Kind = 2` 切段落框 | 段落框只能走 ExtendScript `to_paragraph()`；强杀 PS 重开，见 pitfalls 33 |
+| 报 1226「应为枚举值」 | COM 里给 `WarpStyle`/`Direction` 赋了 0、≥17 或字符串 | 用数字表（NONE=1, ARC=2 …），见 pitfalls 34 |
+| 竖排弧形"鼓成横向" | 没设 `warpDirection = VERTICAL` | `warp.dir = "v"`，见 pitfalls 35 |

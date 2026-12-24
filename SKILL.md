@@ -16,7 +16,19 @@ description: 把分层 PSD 里烘焙成像素的位图文字转成 Photoshop 原
 
 1. **只有 PS 自己创建的图层才算数**：手工拼 `TySh` / `EngineData` / `FontSet` 写回 PSD → PS 提示「需要转换文字图层」并重排。文字层必须用 JSX `artLayers.add()` + `kind = LayerKind.TEXT` 创建（顺序反了报 8177）。
 2. **坐标只认 COM 实测**：读 `ArtLayer.bounds` / `TextItem.position` 反算偏移。PIL 字体模拟、OCR 重心、`getbbox()` 推算都不可信。
-3. **弧形/竖排文本必须是「整段一个」原生文字层，严禁拆成单字层**：竖排用直排文字（`ti.direction = 2` / `Direction.VERTICAL`）；弧形用 Photoshop 原生「文字变形 Warp Text」（`warpStyle` / `warpBend`）或「沿路径文字」。禁止把一段话按字拆成几十个独立文字层去"摆"弧线或竖排——那不是真可编辑，改一个字要动几十层、字距一改就乱，验收直接判失败（见 `references/pitfalls.md` 铁律 29）。
+3. **弧形/竖排/变形/旋转/段落文本都是「整段一个」原生文字层，严禁拆成单字层**：Photoshop 原生就支持整段处理——竖排 `ti.direction = 2`；弧形/波浪等 16 种 `warpStyle` + `warpBend`（`warpDirection` 竖排弧形要设竖）；整段旋转 `lay.rotate(角度, MIDDLECENTER)`；段落框 `kind = PARAGRAPHTEXT` + `width/height`（自动换行/换列）；字距 `tracking`。禁止把一段话按字拆成几十个独立文字层去"摆"弧线或竖排——那不是真可编辑，改一个字要动几十层、字距一改就乱，验收直接判失败（见 `references/pitfalls.md` 铁律 29–35）。
+
+## 原生文字形态速查（specs `texts[]` 可选字段 → 实测）
+
+| 想要的效果 | specs 字段 | PS 原生属性 | 实测 bounds 例（40pt 6 字） |
+|---|---|---|---|
+| 竖排 | `vertical: [层号]` | `ti.direction = 2` | `381,102,418,338` |
+| 弧形/波浪/膨胀… | `"warp": {"style":"arc","bend":50,"dir":"h"}` | `warpStyle/warpBend/warpDirection/warpH·V Distortion` | ARC 50 → `76,218,361,301`（原 `101,267,338,305`） |
+| 斜排/转向 | `"rotate": -15`（度，正=顺时针） | `lay.rotate(deg, AnchorPosition.MIDDLECENTER)` | 转 30° → `410,264,628,409` |
+| 段落自动换行 | `"para": [180, 120]` | `kind=PARAGRAPHTEXT; width; height` | `100,447,280,501`（位置=框左上角） |
+| 字距/字宽 | `"tracking": 200` | `tracking` / `horizontalScale` | tracking 200 → 宽 207；hScale 80 → 166 |
+
+带 `warp/rotate/para` 的层：字号按 `size`/`size_override` 锁定（变形外接框不能反推字号）；位置由 `calibrate_positions.py` 自动对齐（旋转层走 `rotate → bounds → translate`，JSX 里多出 `rdx/rdy`）。**沿路径文字没有官方脚本 API**，脚本能做的弧形就是 Warp。
 
 ## 工作流 A：文字可编辑（五步）
 
@@ -39,14 +51,14 @@ python scripts/flat_compare.py --a poster.psd --b poster_split.psd
 
 ## 验收要点
 
-无「需要转换文字图层」提示；文字层显示 `T`；左上角误差 ≤2px；竖排 `direction = 2`；基底无残留文字像素层；弧形/竖排文本必须是**整段一个**文字层（不是单字层）。
-**做不到**：恢复原字体名、混排字号 100% 还原、矢量改描边粗细、无 Photoshop/pywin32 运行。
+无「需要转换文字图层」提示；文字层显示 `T`；左上角误差 ≤2px；竖排 `direction = 2`；基底无残留文字像素层；弧形/竖排/变形/旋转/段落文本必须是**整段一个**文字层（不是单字层），且 `jsx_calibrated` 在全新基底上重放后 bounds 与成品一致。
+**做不到**：恢复原字体名、混排字号 100% 还原、矢量改描边粗细、脚本生成「沿路径文字」（无官方 DOM，用 Warp 代替）、在 COM 里直接把点文本切成段落框（24.2 会卡死，须走 ExtendScript）、无 Photoshop/pywin32 运行。
 
 ## 读什么（按需）
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/pitfalls.md` | **动手前必读**：29 条实测铁律 |
+| `references/pitfalls.md` | **动手前必读**：35 条实测铁律（含 Warp/旋转/段落/枚举数字） |
 | `references/workflow.md` | 工作流 A 端到端 + specs schema |
 | `references/graphics_split.md` | 工作流 B 检测/plan/验收 |
 | `references/ps_textitem_api.md` | JSX/COM API 对照 + position↔bounds 映射 + 字号反推 |
